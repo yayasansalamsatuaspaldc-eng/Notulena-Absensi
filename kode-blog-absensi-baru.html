@@ -27,44 +27,55 @@
 </style>
 <div id="yassa-app"></div>
 <script>
-  // Siapkan Format Tanggal Hari Ini
-  var dateObj = new Date();
-  var tglHariIni = dateObj.getFullYear() + "-" + dateObj.getMonth() + "-" + dateObj.getDate();
+  // Kode perangkat tetap (dipakai server: 1 HP = 1 kali absen per kegiatan)
+  var deviceId = "";
+  try {
+    deviceId = localStorage.getItem("yassa_device_id") || "";
+    if (!/^[A-Za-z0-9-]{16,64}$/.test(deviceId)) {
+      deviceId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+        : ("d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12));
+      localStorage.setItem("yassa_device_id", deviceId);
+    }
+  } catch(e) { deviceId = ""; }
 
-  // Baca status gembok di memori HP
-  var statusGembok = "";
-  try { statusGembok = localStorage.getItem("gembok_yassa"); } catch(e) {}
-
-  // LOGIKA GEMBOK ABSENSI
-  if (statusGembok === tglHariIni) {
-    document.getElementById('yassa-app').innerHTML = `
-      <div style="text-align:center; padding:80px 20px; font-family:sans-serif; height: 100vh; display: flex; flex-direction: column; justify-content: center; background: #ffffff;">
-        <div style="font-size:80px; margin-bottom:15px;">🔒</div>
-        <h2 style="color:#dc2626; margin-bottom:10px;">Akses Terkunci</h2>
-        <p style="color:#64748b; font-weight:bold; line-height:1.6;">Perangkat ini sudah digunakan untuk absen hari ini.<br>Sistem melarang keras manipulasi atau titip absen.</p>
-      </div>
-    `;
-  } else {
-    // Tampilkan Aplikasi Full Screen
-    // [DIUBAH] Langsung ke Absensi.html yang di-hosting di GitHub Pages,
-    // bukan lagi ke script.google.com/.../exec (menghindari layar minta izin Google Drive)
-    var finalUrl = "https://yayasansalamsatuaspaldc-eng.github.io/Notulena-Absensi/Absensi.html";
-    document.getElementById('yassa-app').innerHTML = '<iframe src="' + finalUrl + '" allow="geolocation"></iframe>';
+  // GEMBOK PER KEGIATAN: daftar ID kegiatan yang sudah diabsen dari HP ini.
+  // (Menggantikan gembok harian lama, jadi kegiatan pagi & sore di hari yang sama tidak saling mengunci.)
+  var KUNCI_DAFTAR = "gembok_kegiatan_yassa";
+  function bacaSudahAbsen() {
+    try {
+      var arr = JSON.parse(localStorage.getItem(KUNCI_DAFTAR) || "[]");
+      return Array.isArray(arr) ? arr.filter(function (x) { return /^[A-Za-z0-9-]{3,40}$/.test(String(x)); }) : [];
+    } catch (e) { return []; }
   }
+  function simpanSudahAbsen(id) {
+    var arr = bacaSudahAbsen();
+    if (arr.indexOf(id) === -1) arr.push(id);
+    try { localStorage.setItem(KUNCI_DAFTAR, JSON.stringify(arr.slice(-60))); } catch (e) {}
+  }
+
+  // Tampilkan Aplikasi Full Screen
+  // Langsung ke Absensi.html yang di-hosting di GitHub Pages,
+  // bukan lagi ke script.google.com/.../exec (menghindari layar minta izin Google Drive)
+  var finalUrl = "https://yayasansalamsatuaspaldc-eng.github.io/Notulena-Absensi/Absensi.html";
+  var param = [];
+  if (deviceId) param.push("did=" + encodeURIComponent(deviceId));
+  var sudah = bacaSudahAbsen();
+  if (sudah.length) param.push("sudah=" + encodeURIComponent(sudah.join(",")));
+  if (param.length) finalUrl += "?" + param.join("&");
+  document.getElementById('yassa-app').innerHTML = '<iframe src="' + finalUrl + '" allow="geolocation"></iframe>';
 
   // PENANGKAP SINYAL SUKSES DARI HALAMAN ABSENSI
   window.addEventListener("message", function(event) {
-    if (event.data === "ABSEN_SUKSES") {
-      try {
-        localStorage.setItem("gembok_yassa", tglHariIni);
-        document.getElementById('yassa-app').innerHTML = `
-          <div style="text-align:center; padding:80px 20px; font-family:sans-serif; height: 100vh; display: flex; flex-direction: column; justify-content: center; background: #ffffff;">
-            <div style="font-size:80px; margin-bottom:15px;">🔒</div>
-            <h2 style="color:#15803d; margin-bottom:10px;">Berhasil & Terkunci</h2>
-            <p style="color:#64748b; font-weight:bold; line-height:1.6;">Terima kasih, kehadiran Anda telah tercatat.<br><br><span style="color:#dc2626;">Perangkat ini sekarang telah dikunci oleh sistem untuk mencegah absensi ganda hari ini.</span></p>
-          </div>
-        `;
-      } catch(e) {}
-    }
+    var d = event.data;
+    if (!d || d.type !== "ABSEN_SUKSES") return;
+    var id = String(d.kegiatanId || "");
+    if (/^[A-Za-z0-9-]{3,40}$/.test(id)) simpanSudahAbsen(id);
+    document.getElementById('yassa-app').innerHTML = `
+      <div style="text-align:center; padding:80px 20px; font-family:sans-serif; height: 100vh; display: flex; flex-direction: column; justify-content: center; background: #ffffff;">
+        <div style="font-size:80px; margin-bottom:15px;">🔒</div>
+        <h2 style="color:#15803d; margin-bottom:10px;">Berhasil & Terkunci</h2>
+        <p style="color:#64748b; font-weight:bold; line-height:1.6;">Terima kasih, kehadiran Anda telah tercatat.<br><br><span style="color:#dc2626;">HP ini sekarang dikunci untuk kegiatan ini guna mencegah absensi ganda.</span><br><br><span style="font-weight:normal; font-size:13px;">Ada kegiatan lain? Muat ulang halaman ini.</span></p>
+      </div>
+    `;
   });
 </script>
