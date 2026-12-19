@@ -361,6 +361,8 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('kegiatanNama').textContent = k.nama;
       document.querySelector('.kegiatan-banner-icon').textContent = '🟢';
       document.querySelector('.kegiatan-banner-icon').style.background = 'var(--accent)';
+      // HP ini sudah absen untuk KEGIATAN ini (daftar dikirim dari halaman blog) -> form dikunci.
+      if (sudahAbsenDiHp_(k)) { kunciFormSudahAbsen(); return; }
       // Kegiatan aktif ada -> lanjut proses validasi GPS seperti biasa.
       mulaiValidasiGPS();
     } else {
@@ -491,6 +493,30 @@ function kunciFormAbsensi() {
 // kegiatan-nya sendiri ADA. Di sini seluruh form (dropdown wilayah, daftar
 // nama, tombol) disembunyikan total, gak cuma tombolnya doang, biar gak ada
 // celah orang tetap ngisi & coba submit.
+// Daftar ID kegiatan yang sudah diabsen dari HP ini (dikirim halaman blog lewat ?sudah=ID1,ID2)
+function sudahAbsenDiHp_(k) {
+  try {
+    const daftar = (new URLSearchParams(location.search).get('sudah') || '').split(',');
+    return !!(k && k.id && daftar.indexOf(String(k.id)) !== -1);
+  } catch (e) { return false; }
+}
+
+function kunciFormSudahAbsen() {
+  const gpsBanner = document.getElementById('gpsStatusBanner');
+  if (gpsBanner) gpsBanner.style.display = 'none';
+  const selWilayah = document.getElementById('selectWilayah');
+  if (selWilayah) selWilayah.disabled = true;
+  const anggotaArea = document.getElementById('anggotaArea');
+  if (anggotaArea) anggotaArea.style.display = 'none';
+  const btn = document.getElementById('btnAbsen');
+  if (btn) btn.style.display = 'none';
+  const errorDiv = document.getElementById('pesanErrorAbsensi');
+  if (errorDiv) {
+    errorDiv.textContent = '🔒 HP ini sudah dipakai absen untuk kegiatan ini. Satu HP hanya boleh satu kali absen per kegiatan.';
+    errorDiv.style.display = 'block';
+  }
+}
+
 function kunciFormTanpaKegiatan() {
   const gpsBanner = document.getElementById('gpsStatusBanner');
   if (gpsBanner) gpsBanner.style.display = 'none';
@@ -586,6 +612,24 @@ function selectRadio(id) {
   }
 }
 
+// Kode perangkat (1 HP = 1 kali absen per kegiatan, dicek server). Utama: dikirim dari halaman blog
+// lewat ?did=..., karena penyimpanan di halaman blog lebih awet daripada di dalam iframe.
+// Cadangan: dibuat & disimpan sendiri di sini.
+function getDeviceId_() {
+  var k = 'yassa-device-id', v = '';
+  try { v = new URLSearchParams(location.search).get('did') || ''; } catch (e) {}
+  if (/^[A-Za-z0-9-]{16,64}$/.test(v)) return v;
+  try {
+    v = localStorage.getItem(k) || '';
+    if (!/^[A-Za-z0-9-]{16,64}$/.test(v)) {
+      v = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+        : ('d' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12));
+      localStorage.setItem(k, v);
+    }
+    return v;
+  } catch (e) { return ''; }
+}
+
 function submitAbsensi() {
   const wilayah = document.getElementById('selectWilayah').value;
   const radio = document.querySelector('input[name="namaAnggota"]:checked');
@@ -639,14 +683,15 @@ function submitAbsensi() {
     lat: koordinatUserTerverifikasi.dilewati ? null : koordinatUserTerverifikasi.lat,
     lng: koordinatUserTerverifikasi.dilewati ? null : koordinatUserTerverifikasi.lng,
     jarakMeter: koordinatUserTerverifikasi.dilewati ? null : koordinatUserTerverifikasi.jarak,
-    lokasiDilewati: !!koordinatUserTerverifikasi.dilewati
+    lokasiDilewati: !!koordinatUserTerverifikasi.dilewati,
+    deviceId: getDeviceId_()
   };
 
   google.script.run
     .withSuccessHandler(res => {
       if (res && res.success) {
         // [SESUDAH] Gunakan window.top agar sinyal menembus langsung ke Blogger
-        window.top.postMessage("ABSEN_SUKSES", "*");
+        window.top.postMessage({ type: "ABSEN_SUKSES", kegiatanId: String((dataKegiatanAktif && dataKegiatanAktif.id) || '') }, "*");
 
         document.getElementById('formState').style.display = 'none';
         document.getElementById('successState').style.display = 'block';
