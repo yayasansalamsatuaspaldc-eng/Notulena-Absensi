@@ -147,7 +147,7 @@
  border:1px solid #bfdbfe; border-radius:10px; padding:14px; margin-top:4px;">
     <div style="font-size:12px; font-weight:700; color:#1e40af;
  margin-bottom:10px;">
-      📍 Koordinat Lokasi * (wajib, untuk Validasi GPS Absensi)
+      📍 Koordinat Lokasi (opsional, untuk Validasi GPS Absensi)
     </div>
     <div style="font-size:11.5px;
  color:#3b82f6; margin-bottom:10px; line-height:1.5;">
@@ -315,8 +315,8 @@ function saveKegiatan() {
   if (!nama) { showToast('Nama kegiatan wajib diisi!', 'error'); return; }
   // Tambahan pelindung: Cegah simpan jika jam belum dipilih
   if (!tanggalRaw) { showToast('Tanggal dan Jam wajib diisi!', 'error'); return; }
-  if (!latitude || !longitude || isNaN(parseFloat(latitude)) || isNaN(parseFloat(longitude))) {
-    showToast('Koordinat lokasi wajib diisi agar absensi dibatasi radius lokasi!', 'error'); return;
+  if ((latitude && !longitude) || (!latitude && longitude) || (latitude && (isNaN(parseFloat(latitude)) || isNaN(parseFloat(longitude))))) {
+    showToast('Isi latitude dan longitude sekaligus dengan angka, atau kosongkan keduanya.', 'error'); return;
   }
 
   showLoading('Menyimpan...');
