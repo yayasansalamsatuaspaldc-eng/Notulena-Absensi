@@ -141,6 +141,39 @@
   </div>
 </div>
 
+<!-- Modal Pilih Tujuan Export -->
+<div class="modal-overlay" id="modalExport">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header">
+      <span>📥</span>
+      <div class="modal-title">Simpan PDF ke mana?</div>
+      <button class="modal-close" onclick="closeModal('modalExport')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="exportModalInfo" class="text-muted" style="font-size:13px;margin-bottom:16px"></p>
+      <div style="display:grid;gap:10px">
+        <button class="btn btn-primary" style="justify-content:center;padding:12px" onclick="prosesExport('drive')">☁️ Simpan ke Google Drive</button>
+        <button class="btn btn-success" style="justify-content:center;padding:12px" onclick="prosesExport('device')">📱💻 Download ke HP / Laptop</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Hasil Drive -->
+<div class="modal-overlay" id="modalHasilDrive">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header">
+      <span>✅</span>
+      <div class="modal-title">Tersimpan di Google Drive</div>
+      <button class="modal-close" onclick="closeModal('modalHasilDrive')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="hasilDriveInfo" class="text-muted" style="font-size:13px;margin-bottom:16px"></p>
+      <a id="hasilDriveLink" class="btn btn-primary" style="justify-content:center;padding:12px;width:100%" href="#" target="_blank" rel="noopener">📂 Buka di Google Drive</a>
+    </div>
+  </div>
+</div>
+
 <script src="script.js"></script>
 <script>
 let allAbsensi = [];
@@ -307,58 +340,103 @@ function resetFilter() {
 // FUNGSI EXPORT PDF (FRONTEND)
 // ============================================================
 
-function exportAbsensi() {
-  try {
-    if (!selectedKegiatan) { showToast('Pilih kegiatan untuk export!', 'error'); return; }
-    showLoading('Membuat PDF Absensi...');
-    
-    google.script.run
-      .withSuccessHandler(function(res) {
-        hideLoading();
-        if (res && res.success) {
-          showToast('PDF siap! Membuka tab baru...', 'success');
-          window.open(res.url, '_blank');
-        } else showToast(res ? res.message : 'Server tidak merespon.', 'error');
-      })
-      .withFailureHandler(function(err) { hideLoading(); showToast('Error: ' + err.message, 'error'); })
-      .generateAbsensiPDF(String(selectedKegiatan));
-  } catch (error) { hideLoading(); showToast('Kesalahan sistem: ' + error.message, 'error'); }
+const EXPORT_JENIS = {
+  absensi: { label: 'Absensi PDF',          fn: 'generateAbsensiPDF' },
+  notulen: { label: 'Notulen PDF',          fn: 'generateNotulenPDF' },
+  laporan: { label: 'Laporan Lengkap PDF',  fn: 'generateLaporanLengkap' }
+};
+let exportJenisAktif = null;
+
+function exportAbsensi() { bukaPilihanExport('absensi'); }
+function exportNotulen() { bukaPilihanExport('notulen'); }
+function exportLaporan() { bukaPilihanExport('laporan'); }
+
+function bukaPilihanExport(jenis) {
+  if (!selectedKegiatan) { showToast('Pilih kegiatan untuk export!', 'error'); return; }
+  exportJenisAktif = jenis;
+  document.getElementById('exportModalInfo').textContent = EXPORT_JENIS[jenis].label + ' — ' + selectedKegiatan;
+  openModal('modalExport');
 }
 
-function exportNotulen() {
-  try {
-    if (!selectedKegiatan) { showToast('Pilih kegiatan untuk export!', 'error'); return; }
-    showLoading('Membuat PDF Notulen...');
-    
-    google.script.run
-      .withSuccessHandler(function(res) {
+// tujuan: 'drive' | 'device'
+function prosesExport(tujuan) {
+  const jenis = EXPORT_JENIS[exportJenisAktif];
+  if (!jenis) return;
+  const kegiatan = String(selectedKegiatan);
+  closeModal('modalExport');
+  showLoading('Membuat ' + jenis.label + '...');
+
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (!(res && res.success)) {
         hideLoading();
-        if (res && res.success) {
-          showToast('PDF Notulen siap!', 'success');
-          window.open(res.url, '_blank');
-        } else showToast(res ? res.message : 'Server tidak merespon.', 'error');
-      })
-      .withFailureHandler(function(err) { hideLoading(); showToast('Error: ' + err.message, 'error'); })
-      .generateNotulenPDF(String(selectedKegiatan));
-  } catch (error) { hideLoading(); showToast('Kesalahan sistem: ' + error.message, 'error'); }
+        showToast(res && res.message ? res.message : 'Server tidak merespon.', 'error');
+        return;
+      }
+      if (tujuan === 'drive') {
+        hideLoading();
+        tampilkanHasilDrive(res.url, jenis.label, kegiatan);
+      } else {
+        downloadKePerangkat(res, jenis.label, kegiatan);
+      }
+    })
+    .withFailureHandler(function(err) {
+      hideLoading();
+      showToast('Error: ' + (err && err.message ? err.message : err), 'error');
+    })[jenis.fn](kegiatan);
 }
 
-function exportLaporan() {
-  try {
-    if (!selectedKegiatan) { showToast('Pilih kegiatan untuk export!', 'error'); return; }
-    showLoading('Membuat Laporan Lengkap PDF...');
-    
-    google.script.run
-      .withSuccessHandler(function(res) {
-        hideLoading();
-        if (res && res.success) {
-          showToast('Laporan Lengkap siap!', 'success');
-          window.open(res.url, '_blank');
-        } else showToast(res ? res.message : 'Server tidak merespon.', 'error');
-      })
-      .withFailureHandler(function(err) { hideLoading(); showToast('Error: ' + err.message, 'error'); })
-      .generateLaporanLengkap(String(selectedKegiatan));
-  } catch (error) { hideLoading(); showToast('Kesalahan sistem: ' + error.message, 'error'); }
+// ---- Tujuan 1: Google Drive ----
+function tampilkanHasilDrive(url, label, kegiatan) {
+  document.getElementById('hasilDriveInfo').textContent = label + ' "' + kegiatan + '" sudah tersimpan di Google Drive.';
+  document.getElementById('hasilDriveLink').href = url;
+  openModal('modalHasilDrive');
+}
+
+// ---- Tujuan 2: memori HP / laptop ----
+function ambilFileId(res) {
+  if (res.fileId) return res.fileId;
+  const m = String(res.url || '').match(/\/d\/([\w-]+)|[?&]id=([\w-]+)/);
+  return m ? (m[1] || m[2]) : '';
+}
+
+function downloadKePerangkat(res, label, kegiatan) {
+  const id = ambilFileId(res);
+  if (!id) { hideLoading(); showToast('ID file PDF tidak ditemukan.', 'error'); return; }
+  const namaFile = (label + ' - ' + kegiatan).replace(/[\\/:*?"<>|]/g, '-') + '.pdf';
+  showLoading('Mengunduh file...');
+
+  google.script.run
+    .withSuccessHandler(function(r) {
+      hideLoading();
+      if (r && r.base64) {
+        simpanBlobPDF(r.base64, namaFile);
+        showToast('PDF diunduh ke perangkat.', 'success');
+      } else {
+        fallbackDownloadDrive(id);
+      }
+    })
+    .withFailureHandler(function() { hideLoading(); fallbackDownloadDrive(id); })
+    .ambilPDFBase64(id);
+}
+
+function fallbackDownloadDrive(id) {
+  showToast('Mengunduh lewat tautan Drive...', 'warning');
+  window.location.href = 'https://drive.google.com/uc?export=download&id=' + id;
+}
+
+function simpanBlobPDF(base64, namaFile) {
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = namaFile;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function() { URL.revokeObjectURL(url); }, 10000);
 }
 
 document.addEventListener('DOMContentLoaded', loadAll);
